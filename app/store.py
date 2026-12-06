@@ -143,6 +143,8 @@ def record_vocab(ok: bool, word: str):
         d["stats"]["v_total"] += 1
         if ok:
             d["stats"]["v_score"] += 1
+            if word and word in d["vocab_wrong"]:
+                d["vocab_wrong"].remove(word)
         else:
             if word and word not in d["vocab_wrong"]:
                 d["vocab_wrong"].append(word)

@@ -300,6 +300,7 @@ class App(tk.Tk):
         text = self.inp.get("1.0", "end").strip()
         if not text:
             return
+        self.current_normal = ""  # 散装转换不带入上一次的标准译文，避免分享串味
         converter.clear_overrides()  # 上次手动选的读音不残留到新句子
         lines = converter.convert_lines(text)
         self.last_lines = lines
@@ -618,7 +619,7 @@ class App(tk.Tk):
         self.tr_out.config(text=en)
         src = {"online": "来源：在线翻译", "offline": "来源：离线常用词典", "fail": "来源：失败"}[res["source"]]
         self.tr_src.config(text=src)
-        store.add_history(zh, en, kind="normal")
+        store.add_history(zh, en, kind="normal", normal=en)
 
     def _tr_speak(self):
         tts.speak(self.tr_out.cget("text"), "en")
@@ -955,6 +956,7 @@ class App(tk.Tk):
             return
         self.q_prompt.config(text=q)
         self.q_ans.delete(0, "end")
+        self.q_ans.focus_set()
         self.q_result.config(text="")
 
     def _judge(self):
@@ -1062,21 +1064,27 @@ class App(tk.Tk):
         vals = self._selected(self.hist_tree)
         if not vals:
             return
-        self._reload_back(vals[0], vals[1])
+        self._reload_back(vals[0], vals[1], vals[2] if len(vals) > 2 else "")
 
     def _fav_reload(self, _event=None):
         vals = self._selected(self.fav_tree)
         if not vals:
             return
-        self._reload_back(vals[0], vals[1])
+        self._reload_back(vals[0], vals[1], vals[2] if len(vals) > 2 else "")
 
-    def _reload_back(self, kind_label: str, zh: str):
+    def _reload_back(self, kind_label: str, zh: str, saved_en: str = ""):
         """按记录类型回填到对应模式：正常译文进正常翻译，散装进散装转换。"""
         self.inp.delete("1.0", "end")
         self.inp.insert("1.0", zh)
         if kind_label == "正常":
             self._switch_mode("normal")
-            self._tr_translate()
+            if saved_en:
+                # 直接复用本地已存译文，不重复联网
+                self.current_normal = saved_en
+                self.tr_out.config(text=saved_en)
+                self.tr_src.config(text="来源：本地记录")
+            else:
+                self._tr_translate()
         else:
             self._switch_mode("banjiang")
             self.do_convert()
@@ -1184,6 +1192,7 @@ class App(tk.Tk):
         ttk.Button(bar, text="📥 导入 JSON", command=self._db_import, style="Ghost.TButton").pack(side="left", padx=4)
         ttk.Button(bar, text="📤 导出 JSON", command=self._db_export, style="Ghost.TButton").pack(side="left", padx=4)
         ttk.Button(bar, text="📋 批量粘贴", command=self._db_bulk, style="Ghost.TButton").pack(side="left", padx=4)
+        ttk.Button(bar, text="📂 打开数据目录", command=self._open_data_dir, style="Ghost.TButton").pack(side="right", padx=4)
         ttk.Button(bar, text="♻️ 还原默认", command=self._db_reset, style="Ghost.TButton").pack(side="right")
         self._db_refresh()
 
@@ -1265,6 +1274,15 @@ class App(tk.Tk):
         phrase_db.clear_all()
         self._db_refresh()
         self._toast("已还原默认词表")
+
+    def _open_data_dir(self):
+        d = store.APP_DIR
+        try:
+            os.makedirs(d, exist_ok=True)
+            os.startfile(d)
+        except Exception as e:
+            logger.exception(e, "打开数据目录失败")
+            messagebox.showerror("打开失败", str(e))
 
     # ================= 成就墙 =================
     def _build_achv_page(self):

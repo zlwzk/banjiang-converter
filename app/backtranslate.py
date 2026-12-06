@@ -26,10 +26,13 @@ def translate_back(en_text: str):
     for tok in tokens:
         if tok in _PHRASE_REV:
             guess = _PHRASE_REV[tok]
+            guess_parts.append(guess)
+            detail.append({"en": tok, "guess": guess})
         elif tok in _SYL_REV:
-            guess = "/".join(_SYL_REV[tok])
+            cands = _SYL_REV[tok]
+            guess_parts.append(cands[0])  # 汇总只取首选，减少杂乱
+            detail.append({"en": tok, "guess": "/".join(cands)})
         else:
-            guess = "?"
-        detail.append({"en": tok, "guess": guess})
-        guess_parts.append(guess)
+            guess_parts.append("?")
+            detail.append({"en": tok, "guess": "?"})
     return {"guess": " ".join(guess_parts), "detail": detail}
