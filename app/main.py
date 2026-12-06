@@ -43,6 +43,14 @@ def _resource(name: str) -> str:
     return os.path.join(base, name)
 
 
+def _stickers_dir() -> str:
+    """贴纸资源目录：打包后在 _MEIPASS/assets/stickers，开发态在项目根 assets/stickers。"""
+    meipass = getattr(sys, "_MEIPASS", None)
+    if meipass:
+        return os.path.join(meipass, "assets", "stickers")
+    return os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets", "stickers")
+
+
 class App(tk.Tk):
     def __init__(self):
         super().__init__()
@@ -376,12 +384,19 @@ class App(tk.Tk):
         if not self.current_en:
             messagebox.showinfo("提示", "请先转换出散装英文")
             return
-        note = simpledialog.askstring("收藏备注", "给这句加个备注（可留空）：", parent=self)
+        note = simpledialog.askstring("收藏备注", "给这些句子加个备注（可留空）：", parent=self)
         if note is None:
             return
-        store.add_favorite(self.current_zh, self.current_en, note or "",
-                           normal=self.current_normal or "", kind="banjiang")
-        self._toast("已收藏到梗本 ⭐")
+        note = note or ""
+        if len(self.last_lines) > 1:
+            for l in self.last_lines:
+                store.add_favorite(l["line"], l["en"], note,
+                                   normal=self.current_normal or "", kind="banjiang")
+            self._toast(f"已收藏 {len(self.last_lines)} 句到梗本 ⭐")
+        else:
+            store.add_favorite(self.current_zh, self.current_en, note,
+                               normal=self.current_normal or "", kind="banjiang")
+            self._toast("已收藏到梗本 ⭐")
 
     def share_copy(self):
         if not self.current_en:
@@ -417,27 +432,77 @@ class App(tk.Tk):
             self.do_convert()
 
     PALETTE_NAMES = list(card.PALETTES.keys())
+    LAYOUT_LABELS = {"center": "居中", "left": "左对齐"}
 
-    def _pick_palette(self):
-        names = " / ".join(f"{i+1}.{n}" for i, n in enumerate(self.PALETTE_NAMES))
-        raw = simpledialog.askstring("配色模板", f"选择配色（{names}）\n留空默认橙粉：", parent=self)
-        if raw is None:
+    def _sticker_files(self):
+        d = _stickers_dir()
+        if not os.path.isdir(d):
+            return []
+        return sorted(f for f in os.listdir(d) if f.lower().endswith(".png"))
+
+    def _export_options(self):
+        """导出前综合选项：配色 / 排版 / 贴纸。返回 dict 或 None（取消）。"""
+        win = tk.Toplevel(self)
+        win.title("导出选项")
+        win.configure(bg=self.c["bg"])
+        win.transient(self)
+        win.grab_set()
+        win.resizable(False, False)
+
+        row = 0
+
+        def _label(text):
+            nonlocal row
+            tk.Label(win, text=text, bg=self.c["bg"], fg=self.c["sub"],
+                     font=(FONT, 11)).grid(row=row, column=0, sticky="w", padx=16, pady=(14, 4))
+            row += 1
+
+        _label("配色模板")
+        pal_var = tk.StringVar(value=self.PALETTE_NAMES[0])
+        ttk.Combobox(win, textvariable=pal_var, values=self.PALETTE_NAMES,
+                     state="readonly", width=20).grid(row=row - 1, column=1, padx=16, pady=4)
+
+        _label("排版")
+        lay_var = tk.StringVar(value=self.LAYOUT_LABELS["center"])
+        ttk.Combobox(win, textvariable=lay_var, values=list(self.LAYOUT_LABELS.values()),
+                     state="readonly", width=20).grid(row=row - 1, column=1, padx=16, pady=4)
+
+        _label("贴纸（可选）")
+        stickers = ["无"] + self._sticker_files()
+        stick_var = tk.StringVar(value="无")
+        ttk.Combobox(win, textvariable=stick_var, values=stickers,
+                     state="readonly", width=20).grid(row=row - 1, column=1, padx=16, pady=4)
+
+        result = {"ok": False}
+
+        def on_ok():
+            result["ok"] = True
+            win.destroy()
+
+        def on_cancel():
+            win.destroy()
+
+        btns = tk.Frame(win, bg=self.c["bg"])
+        btns.grid(row=row, column=0, columnspan=2, pady=16)
+        ttk.Button(btns, text="确定", command=on_ok, style="Primary.TButton").pack(side="left", padx=8)
+        ttk.Button(btns, text="取消", command=on_cancel, style="Ghost.TButton").pack(side="left", padx=8)
+
+        self.wait_window(win)
+        if not result["ok"]:
             return None
-        raw = raw.strip()
-        if raw.isdigit():
-            i = int(raw) - 1
-            if 0 <= i < len(self.PALETTE_NAMES):
-                return self.PALETTE_NAMES[i]
-        if raw in self.PALETTE_NAMES:
-            return raw
-        return "橙粉"
+        layout = "left" if lay_var.get() == self.LAYOUT_LABELS["left"] else "center"
+        sticker = None
+        if stick_var.get() != "无":
+            p = os.path.join(_stickers_dir(), stick_var.get())
+            sticker = p if os.path.exists(p) else None
+        return {"palette": pal_var.get(), "layout": layout, "sticker": sticker}
 
     def export_card(self):
         if not self.current_en:
             messagebox.showinfo("提示", "请先转换出散装英文再导出梗图")
             return
-        palette = self._pick_palette()
-        if palette is None:
+        opts = self._export_options()
+        if opts is None:
             return
         multi = len(self.last_lines) > 1
         if multi:
@@ -446,7 +511,8 @@ class App(tk.Tk):
                 return
             items = [{"zh": l["line"], "en": l["en"]} for l in self.last_lines]
             try:
-                paths = card.make_cards(items, out_dir, palette=palette)
+                paths = card.make_cards(items, out_dir, palette=opts["palette"],
+                                        layout=opts["layout"], sticker=opts["sticker"])
                 messagebox.showinfo("完成", f"已导出 {len(paths)} 张梗图：\n{out_dir}")
             except Exception as e:
                 logger.exception(e, "批量导出梗图失败")
@@ -458,7 +524,8 @@ class App(tk.Tk):
         if not path:
             return
         try:
-            card.make_card(self.current_zh, self.current_en, path, palette=palette)
+            card.make_card(self.current_zh, self.current_en, path, palette=opts["palette"],
+                           layout=opts["layout"], sticker=opts["sticker"])
             messagebox.showinfo("完成", f"梗图已保存到：\n{path}")
         except Exception as e:
             logger.exception(e, "导出梗图失败")
@@ -491,8 +558,8 @@ class App(tk.Tk):
         if len(lines) < 2:
             messagebox.showinfo("提示", "九宫格需要至少两条句子，可先粘贴多行批量转换")
             return
-        palette = self._pick_palette()
-        if palette is None:
+        opts = self._export_options()
+        if opts is None:
             return
         path = filedialog.asksaveasfilename(
             defaultextension=".png", initialfile="散装英语九宫格.png",
@@ -501,7 +568,8 @@ class App(tk.Tk):
             return
         items = [{"zh": l["line"], "en": l["en"]} for l in lines]
         try:
-            card.make_grid(items, path, palette=palette)
+            card.make_grid(items, path, palette=opts["palette"],
+                           layout=opts["layout"], sticker=opts["sticker"])
             messagebox.showinfo("完成", f"九宫格已保存：\n{path}")
         except Exception as e:
             logger.exception(e, "导出九宫格失败")
@@ -957,6 +1025,7 @@ class App(tk.Tk):
         self.fav_tree.column("en", width=190, anchor="center")
         self.fav_tree.column("note", width=130, anchor="center")
         self.fav_tree.pack(fill="both", expand=True, pady=(6, 0))
+        self.fav_tree.bind("<Double-1>", self._fav_reload)
         fb = tk.Frame(right, bg=c["bg"]); fb.pack(fill="x", pady=8)
         ttk.Button(fb, text="朗读英文", command=self._fav_speak, style="Ghost.TButton").pack(side="left", padx=4)
         ttk.Button(fb, text="🖼️ 导出收藏图集", command=self._fav_export_all, style="Ghost.TButton").pack(side="left", padx=4)
@@ -993,10 +1062,24 @@ class App(tk.Tk):
         vals = self._selected(self.hist_tree)
         if not vals:
             return
+        self._reload_back(vals[0], vals[1])
+
+    def _fav_reload(self, _event=None):
+        vals = self._selected(self.fav_tree)
+        if not vals:
+            return
+        self._reload_back(vals[0], vals[1])
+
+    def _reload_back(self, kind_label: str, zh: str):
+        """按记录类型回填到对应模式：正常译文进正常翻译，散装进散装转换。"""
         self.inp.delete("1.0", "end")
-        self.inp.insert("1.0", vals[1])
-        self._switch_mode("banjiang")
-        self.do_convert()
+        self.inp.insert("1.0", zh)
+        if kind_label == "正常":
+            self._switch_mode("normal")
+            self._tr_translate()
+        else:
+            self._switch_mode("banjiang")
+            self.do_convert()
 
     def _hist_copy(self):
         vals = self._selected(self.hist_tree)
@@ -1024,15 +1107,16 @@ class App(tk.Tk):
         if not favs:
             messagebox.showinfo("提示", "收藏梗本还是空的，先收藏几句吧")
             return
-        palette = self._pick_palette()
-        if palette is None:
+        opts = self._export_options()
+        if opts is None:
             return
         out_dir = filedialog.askdirectory(title="选择收藏图集保存文件夹")
         if not out_dir:
             return
         items = [{"zh": f["zh"], "en": f["en"]} for f in favs]
         try:
-            paths = card.make_cards(items, out_dir, palette=palette)
+            paths = card.make_cards(items, out_dir, palette=opts["palette"],
+                                    layout=opts["layout"], sticker=opts["sticker"])
             messagebox.showinfo("完成", f"已导出 {len(paths)} 张收藏梗图：\n{out_dir}")
         except Exception as e:
             logger.exception(e, "导出收藏图集失败")
@@ -1043,8 +1127,8 @@ class App(tk.Tk):
         if len(favs) < 2:
             messagebox.showinfo("提示", "收藏至少两句才能拼九宫格")
             return
-        palette = self._pick_palette()
-        if palette is None:
+        opts = self._export_options()
+        if opts is None:
             return
         path = filedialog.asksaveasfilename(
             defaultextension=".png", initialfile="收藏九宫格.png",
@@ -1053,7 +1137,8 @@ class App(tk.Tk):
             return
         items = [{"zh": f["zh"], "en": f["en"]} for f in favs]
         try:
-            card.make_grid(items, path, palette=palette)
+            card.make_grid(items, path, palette=opts["palette"],
+                           layout=opts["layout"], sticker=opts["sticker"])
             messagebox.showinfo("完成", f"九宫格已保存：\n{path}")
         except Exception as e:
             logger.exception(e, "导出收藏九宫格失败")

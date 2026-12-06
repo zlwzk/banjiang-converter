@@ -5,6 +5,7 @@ from PyInstaller.utils.hooks import collect_data_files
 datas = collect_data_files("pypinyin") + [
     ("assets/app.ico", "."),
     ("assets/app.png", "."),
+    ("assets/stickers", "assets/stickers"),
 ]
 
 a = Analysis(
