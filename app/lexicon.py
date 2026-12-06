@@ -260,7 +260,7 @@ SYL = {
     'tong': ['tongue', 'talk'],
     'nong': ['long'],
     'long': ['long', 'love'],
-    'gong': ['gum', 'go'],
+    'gong': ['go', 'gum'],
     'kong': ['come'],
     'hong': ['home', 'who'],
     'zhong': ['John', 'jaw'],
@@ -276,7 +276,7 @@ SYL = {
     'tie': ['tea'],
     'nie': ['nay'],
     'lie': ['lay'],
-    'jie': ['yay', 'joy'],
+    'jie': ['joy', 'yay'],
     'qie': ['chair'],
     'xie': ['share'],
     'biao': ['bow', 'ball'],
@@ -299,7 +299,7 @@ SYL = {
     'tian': ['ten', 'tan'],
     'nian': ['none'],
     'lian': ['long', 'lane'],
-    'jian': ['gin', 'John'],
+    'jian': ['jan', 'gin', 'John'],
     'qian': ['chin', 'can'],
     'xian': ['sin', 'son'],
     'niang': ['young'],
@@ -349,6 +349,9 @@ SYL = {
     'wang': ['wanna'],
     'wan': ['one'],
     'ya': ['yeah'],
+    'yue': ['yeah', 'yay'],
+    'ying': ['young', 'sing'],
+    'yin': ['sin', 'in'],
 }
 
 FINAL = {

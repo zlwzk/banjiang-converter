@@ -16,6 +16,8 @@ import logger
 import backtranslate
 import daily
 import achievements
+import translate
+import vocab
 from quiz import Quiz
 
 FONT = "Microsoft YaHei"
@@ -116,12 +118,13 @@ class App(tk.Tk):
         self._build_quiz_tab()
         self._build_db_tab()
         self._build_achv_tab()
+        self._build_translate_tab()
         self._build_record_tab()
         self.nb.bind("<<NotebookTabChanged>>", self._on_tab_changed)
 
     def _on_tab_changed(self, _event=None):
         try:
-            if self.nb.index(self.nb.select()) == 4:
+            if self.nb.index(self.nb.select()) == 5:
                 self._record_refresh()
         except (tk.TclError, AttributeError):
             pass
@@ -641,6 +644,147 @@ class App(tk.Tk):
                      fg=c["brand"] if ok else c["sub"], bg=c["card"]).pack()
             tk.Label(cell, text=cond, font=(FONT, 10), fg=c["sub"], bg=c["card"],
                      wraplength=220).pack(pady=(4, 18))
+
+    # ================= 正常翻译 & 四六级学习 =================
+    def _build_translate_tab(self):
+        c = self.c
+        tab = ttk.Frame(self.nb)
+        self.nb.add(tab, text="  正常翻译 & 学习  ")
+
+        # —— 正常翻译 ——
+        tk.Label(tab, text="正常翻译（完整标准英文句）", font=(FONT, 11, "bold"),
+                 bg=c["bg"], fg=c["ink"]).pack(anchor="w", padx=4, pady=(12, 6))
+        bar = tk.Frame(tab, bg=c["bg"])
+        bar.pack(fill="x", padx=4)
+        self.tr_in = tk.Entry(bar, font=(FONT, 14), relief="solid", borderwidth=1,
+                               bg=c["input"], fg=c["ink"])
+        self.tr_in.pack(side="left", fill="x", expand=True, padx=(0, 8))
+        self.tr_in.bind("<Return>", lambda e: self._tr_translate())
+        ttk.Button(bar, text="翻译", command=self._tr_translate, style="Primary.TButton").pack(side="left")
+        ttk.Button(bar, text="🔊 读英文", command=self._tr_speak, style="Ghost.TButton").pack(side="left", padx=4)
+
+        self.tr_out = tk.Label(tab, text="输入中文，得到标准英文译文", font=(FONT, 18, "bold"),
+                                fg=c["ink"], bg=c["card"], wraplength=920, justify="left", padx=18, pady=16)
+        self.tr_out.pack(fill="x", padx=4, pady=(6, 4))
+        self.tr_src = tk.Label(tab, text="", font=(FONT, 9), fg=c["sub"], bg=c["bg"])
+        self.tr_src.pack(anchor="w", padx=4)
+
+        # —— 四六级高频词卡 ——
+        tk.Label(tab, text="四六级高频词 · 词卡浏览", font=(FONT, 11, "bold"),
+                 bg=c["bg"], fg=c["ink"]).pack(anchor="w", padx=4, pady=(16, 6))
+        self.vocab_idx = 0
+        self.card_box = tk.Frame(tab, bg=c["card"], relief="solid", borderwidth=1)
+        self.card_box.pack(fill="x", padx=4)
+        self.c_word = tk.Label(self.card_box, font=(FONT, 26, "bold"), fg=c["brand"], bg=c["card"])
+        self.c_word.pack(pady=(18, 2))
+        self.c_phon = tk.Label(self.card_box, font=(FONT, 13), fg=c["sub"], bg=c["card"])
+        self.c_phon.pack()
+        self.c_pos = tk.Label(self.card_box, font=(FONT, 11), fg=c["sub"], bg=c["card"])
+        self.c_pos.pack()
+        self.c_mean = tk.Label(self.card_box, font=(FONT, 15), fg=c["ink"], bg=c["card"], wraplength=880)
+        self.c_mean.pack(pady=(10, 4))
+        self.c_ex = tk.Label(self.card_box, font=(FONT, 11), fg=c["sub"], bg=c["card"], wraplength=880)
+        self.c_ex.pack(pady=(0, 2))
+        self.c_hint = tk.Label(self.card_box, font=(FONT, 10), fg=c["brand"], bg=c["card"])
+        self.c_hint.pack(pady=(2, 16))
+
+        nav = tk.Frame(tab, bg=c["bg"])
+        nav.pack(fill="x", padx=4, pady=8)
+        ttk.Button(nav, text="← 上一词", command=self._vocab_prev, style="Ghost.TButton").pack(side="left", padx=4)
+        ttk.Button(nav, text="下一词 →", command=self._vocab_next, style="Ghost.TButton").pack(side="left", padx=4)
+        ttk.Button(nav, text="🔊 读单词", command=self._vocab_speak, style="Ghost.TButton").pack(side="left", padx=4)
+
+        # —— 词汇测验 ——
+        tk.Label(tab, text="词汇测验 · 选释义对应的英文", font=(FONT, 11, "bold"),
+                 bg=c["bg"], fg=c["ink"]).pack(anchor="w", padx=4, pady=(10, 6))
+        self.vq_prompt = tk.Label(tab, font=(FONT, 15, "bold"), fg=c["ink"], bg=c["card"],
+                                  wraplength=920, justify="center", padx=18, pady=14)
+        self.vq_prompt.pack(fill="x", padx=4)
+        self.vq_btns = []
+        opt_bar = tk.Frame(tab, bg=c["bg"])
+        opt_bar.pack(fill="x", padx=4)
+        for i in range(4):
+            b = ttk.Button(opt_bar, text="", style="Ghost.TButton",
+                           command=lambda idx=i: self._vq_judge(idx))
+            b.pack(side="left", expand=True, fill="x", padx=4, pady=4)
+            self.vq_btns.append(b)
+        self.vq_result = tk.Label(tab, text="", font=(FONT, 12), fg=c["sub"], bg=c["bg"])
+        self.vq_result.pack(pady=4)
+        self.vq_score = tk.Label(tab, text="本轮 0/0", font=(FONT, 11), fg=c["brand"], bg=c["bg"])
+        self.vq_score.pack()
+
+        self.vq_current = None
+        self.vq_score_n = 0
+        self.vq_total = 0
+        self._vocab_show()
+        self._vq_next()
+
+    # 正常翻译
+    def _tr_translate(self):
+        zh = self.tr_in.get().strip()
+        if not zh:
+            return
+        self.tr_out.config(text="翻译中…")
+        self.update()
+        res = translate.translate_normal(zh)
+        en = res["en"]
+        if not en:
+            self.tr_out.config(text="（暂未译出，请检查网络或换个说法）")
+            self.tr_src.config(text="来源：失败")
+            return
+        en = en.rstrip(" ,.。")
+        en = en[0].upper() + en[1:] if en else en
+        self.tr_out.config(text=en)
+        src = {"online": "来源：在线翻译", "offline": "来源：离线常用词典", "fail": "来源：失败"}[res["source"]]
+        self.tr_src.config(text=src)
+
+    def _tr_speak(self):
+        tts.speak(self.tr_out.cget("text"), "en")
+
+    # 词卡
+    def _vocab_show(self):
+        w = vocab.WORD_LIST[self.vocab_idx % len(vocab.WORD_LIST)]
+        self.c_word.config(text=w[0])
+        self.c_phon.config(text=w[1])
+        self.c_pos.config(text=w[2])
+        self.c_mean.config(text="释义：" + w[3])
+        self.c_ex.config(text="例句：" + w[4])
+        self.c_hint.config(text="谐音助记：" + w[5])
+
+    def _vocab_prev(self):
+        self.vocab_idx = (self.vocab_idx - 1) % len(vocab.WORD_LIST)
+        self._vocab_show()
+
+    def _vocab_next(self):
+        self.vocab_idx = (self.vocab_idx + 1) % len(vocab.WORD_LIST)
+        self._vocab_show()
+
+    def _vocab_speak(self):
+        tts.speak(self.c_word.cget("text"), "en")
+
+    # 词汇测验
+    def _vq_next(self):
+        self.vq_current = vocab.random_word()
+        _, options = vocab.quiz_options(self.vq_current)
+        self.vq_options = options
+        self.vq_prompt.config(text=f"「{self.vq_current['meaning']}」对应的英文是？")
+        for b, opt in zip(self.vq_btns, options):
+            b.config(text=opt)
+        self.vq_result.config(text="")
+
+    def _vq_judge(self, idx: int):
+        if not self.vq_current:
+            return
+        chosen = self.vq_options[idx]
+        ok = vocab.norm(chosen) == vocab.norm(self.vq_current["word"])
+        self.vq_total += 1
+        if ok:
+            self.vq_score_n += 1
+            self.vq_result.config(text="✔ 答对了！", fg=self.c["brand"])
+        else:
+            self.vq_result.config(text=f"✘ 正确答案：{self.vq_current['word']}", fg=self.c["sub"])
+        self.vq_score.config(text=f"本轮 {self.vq_score_n}/{self.vq_total}")
+        self.after(900, self._vq_next)
 
     # ================= 记录页（历史 + 收藏） =================
     def _build_record_tab(self):
