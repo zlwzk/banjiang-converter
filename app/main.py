@@ -74,8 +74,8 @@ class App(tk.Tk):
 
         self.title("现在就出发 · 散装英语转换器")
         self._set_window_icon()
-        self.geometry("1040x820")
-        self.minsize(920, 700)
+        self.geometry("1040x880")
+        self.minsize(920, 760)
         self.configure(bg=self.c["bg"])
 
         self.report_callback_exception = self._on_crash
@@ -88,6 +88,7 @@ class App(tk.Tk):
         self.pages = {}
         self._build_all_pages()
         self._switch_mode("banjiang")
+        logger.info(f"程序启动完成 · Python {sys.version.split()[0]} · {sys.platform} · 主题 {self.theme_name}")
 
     # ---------- 基础 ----------
     def _set_window_icon(self):
@@ -139,6 +140,7 @@ class App(tk.Tk):
         except AttributeError:
             pass
         self.theme_name = "dark" if self.theme_name == "light" else "light"
+        logger.info(f"切换主题：{self.theme_name}")
         store.set_theme(self.theme_name)
         self.c = theme.colors(self.theme_name)
         self._setup_style()
@@ -190,9 +192,15 @@ class App(tk.Tk):
 
     def _switch_mode(self, mode: str):
         self.mode = mode
-        self.pages[mode].tkraise()
+        # 只显示当前页：先全部撤销布局，再铺当前页，避免多页叠放穿透
+        for p in self.pages.values():
+            p.place_forget()
+        page = self.pages[mode]
+        page.place(relx=0, rely=0, relwidth=1, relheight=1)
+        page.tkraise()
         if mode in ("banjiang", "normal"):
-            self.input_frame.pack(fill="x", padx=24, pady=(0, 6))
+            # before=container：保证输入框始终排在内容区之前，不被挤到底部
+            self.input_frame.pack(fill="x", padx=24, pady=(0, 6), before=self.container)
         else:
             self.input_frame.pack_forget()
         if mode == "record":
@@ -319,6 +327,7 @@ class App(tk.Tk):
         if weak:
             msg += f" · {weak} 处为兜底谐音（标⚠）"
         self._toast(msg)
+        logger.info(f"散装转换：{len(lines)} 行 · 弱匹配 {weak} 处 · 输入 {len(text)} 字")
         store.add_history(text, first["en"], kind="banjiang", normal=self.current_normal or "")
         store.incr_convert()
 
@@ -393,10 +402,12 @@ class App(tk.Tk):
             for l in self.last_lines:
                 store.add_favorite(l["line"], l["en"], note,
                                    normal=self.current_normal or "", kind="banjiang")
+            logger.info(f"收藏散装：批量 {len(self.last_lines)} 句")
             self._toast(f"已收藏 {len(self.last_lines)} 句到梗本 ⭐")
         else:
             store.add_favorite(self.current_zh, self.current_en, note,
                                normal=self.current_normal or "", kind="banjiang")
+            logger.info(f"收藏散装：{self.current_zh[:20]}")
             self._toast("已收藏到梗本 ⭐")
 
     def share_copy(self):
@@ -619,6 +630,7 @@ class App(tk.Tk):
         self.tr_out.config(text=en)
         src = {"online": "来源：在线翻译", "offline": "来源：离线常用词典", "fail": "来源：失败"}[res["source"]]
         self.tr_src.config(text=src)
+        logger.info(f"正常翻译：{res['source']} · {zh[:20]} → {en[:30]}")
         store.add_history(zh, en, kind="normal", normal=en)
 
     def _tr_speak(self):
@@ -633,6 +645,7 @@ class App(tk.Tk):
         if note is None:
             return
         store.add_favorite(zh, self.current_normal, note or "", normal=self.current_normal, kind="normal")
+        logger.info(f"收藏译文：{zh[:20]}")
         self._toast("译文已收藏 ⭐")
 
     def _tr_copy(self):
@@ -795,6 +808,7 @@ class App(tk.Tk):
     def _vocab_mark(self, known: bool):
         w = self.vocab_words[self.vocab_idx % len(self.vocab_words)]
         srs.review(w["word"], known)
+        logger.info(f"背词标记：{w['word']} · {'认识' if known else '再背'}")
         store.mark_study("new" if not store.get_card(w["word"]) else "review")
         self._vocab_show()
         self._refresh_report()
@@ -826,6 +840,7 @@ class App(tk.Tk):
 
     def _vq_record(self, ok: bool):
         store.record_vocab(ok, self.vq_current["word"])
+        logger.info(f"词汇测验：{self.vq_current['word']} · {'对' if ok else '错'}")
         store.mark_study("review")
         self.vq_total += 1
         if ok:
@@ -966,6 +981,7 @@ class App(tk.Tk):
         if not ans:
             return
         ok, correct = self.quiz.judge(ans)
+        logger.info(f"猜词挑战：{'对' if ok else '错'} · 正确答案 {correct}")
         if ok:
             self.q_result.config(text="✔ 答对了！", fg=self.c["brand"])
         else:
@@ -1293,6 +1309,7 @@ class App(tk.Tk):
             old.destroy()
         page = tk.Frame(self.container, bg=c["bg"])
         self.pages["achv"] = page
+        page.place(relx=0, rely=0, relwidth=1, relheight=1)
 
         badges, unlocked, stats = achievements.evaluate()
         fav_count = len(store.load()["favorites"])
