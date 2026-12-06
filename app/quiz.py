@@ -5,7 +5,7 @@ import re
 
 import store
 
-# (中文, 散装英文)
+# (中文, 散装英文) —— 均按发音近音拼装，不按词义直译
 BANK = [
     ("好了伤疤忘了疼", "Hold the son but wanna the ten"),
     ("玩得好开心呀", "One day hold kind yeah"),
@@ -14,30 +14,23 @@ BANK = [
     ("什么", "Some"),
     ("朋友", "Friend"),
     ("我们", "Woman"),
-    ("咖啡", "Coffee"),
-    ("时间", "Time"),
-    ("世界", "World"),
-    ("音乐", "Music"),
-    ("工作", "Work"),
-    ("生活", "Life"),
     ("谢谢", "Share"),
     ("再见", "Bye"),
     ("电脑", "Deny"),
     ("手机", "Show"),
-    ("睡觉", "Sleep"),
-    ("漂亮", "Pretty"),
     ("快乐", "Color"),
     ("幸福", "Shore"),
-    ("电影", "Cinema"),
     ("妈妈", "Mom"),
     ("爸爸", "Bar"),
-    ("老师", "Nurse"),
-    ("学校", "School"),
-    ("早上", "Morning"),
-    ("晚上", "Sunset"),
     ("出发", "Chief"),
     ("开心", "Kind"),
     ("吃饭", "Chef"),
+    ("面包", "Bun"),
+    ("梨", "Lay"),
+    ("兔子", "Two"),
+    ("狐狸", "Who"),
+    ("蛋糕", "Dough"),
+    ("兔子耳朵", "Two ear"),
 ]
 
 
