@@ -6,7 +6,12 @@ from quiz import BANK
 
 # 节目名场面（来自《现在就出发》接力英语猜词公开名场面的谐音短语）
 SCENES = [
-    ("好了伤疤忘了疼", "Hold son but wanna ten"),
+    ("好了伤疤忘了疼", "Hold the son but wanna ten"),
+    ("麦麦祝你", "My mine zoo knee"),
+    ("抢票好运来", "Chime pow how win lie"),
+    ("时时刻刻来", "sea sea kern kern lie"),
+    ("铺天盖地来", "put ten guy de lie"),
+    ("座位开前排", "june way kind chin pie"),
     ("玩得好开心呀", "One day how kind sin yeah"),
     ("体面", "Body face"),
     ("我", "Wall"),

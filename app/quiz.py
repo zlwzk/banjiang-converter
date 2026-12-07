@@ -7,7 +7,12 @@ import store
 
 # (中文, 散装英文) —— 均按发音近音拼装，不按词义直译
 BANK = [
-    ("好了伤疤忘了疼", "Hold the son but wanna the ten"),
+    ("好了伤疤忘了疼", "Hold the son but wanna ten"),
+    ("麦麦祝你", "My mine zoo knee"),
+    ("抢票好运来", "Chime pow how win lie"),
+    ("时时刻刻来", "sea sea kern kern lie"),
+    ("铺天盖地来", "put ten guy de lie"),
+    ("座位开前排", "june way kind chin pie"),
     ("玩得好开心呀", "One day hold kind yeah"),
     ("我", "Wall"),
     ("体面", "Body face"),
